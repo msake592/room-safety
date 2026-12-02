@@ -35,8 +35,28 @@ class DetectionResponse(BaseModel):
     box: list[float]
 
 
+class CornerResponse(BaseModel):
+    """Görüntü uzayında köşe adayı; fiziksel keskinlik veya tehlike iddiası taşımaz."""
+
+    x: int
+    y: int
+    angle_degrees: float | None = None
+    convexity: str
+    roundness_estimate: float | None = None
+    geometry_status: str
+    status: str
+    reasons: list[str] = []
+
+
+class MaskQualityResponse(BaseModel):
+    status: str
+    reasons: list[str] = []
+    metrics: dict[str, Any] = {}
+
+
 class FurnitureResponse(DetectionResponse):
-    pass
+    mask_quality: MaskQualityResponse | None = None
+    corners: list[CornerResponse] = []
 
 
 class RiskResponse(DetectionResponse):

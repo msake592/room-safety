@@ -253,3 +253,60 @@ def test_analyze_hides_unexpected_service_errors(
     assert "secret model failure" not in response.text
     assert len(mock.calls) == 1
     assert "analysis failed" in caplog.text
+
+
+def test_analyze_returns_furniture_with_corner_candidates(client: TestClient) -> None:
+    mock = AnalyzeImageMock(
+        response={
+            "image_name": "uploaded.jpg",
+            "detection_count": 0,
+            "detections": [],
+            "risk_count": 0,
+            "risks": [],
+            "furniture_count": 1,
+            "furniture": [
+                {
+                    "label": "coffee table",
+                    "canonical_label": "coffee_table",
+                    "display_label": "Coffee table",
+                    "score": 0.8,
+                    "box": [0.0, 0.0, 10.0, 10.0],
+                    "mask_quality": {
+                        "status": "acceptable",
+                        "reasons": [],
+                        "metrics": {"mask_fill_ratio": 0.9},
+                    },
+                    "corners": [
+                        {
+                            "x": 1,
+                            "y": 2,
+                            "angle_degrees": 90.0,
+                            "convexity": "convex",
+                            "roundness_estimate": None,
+                            "geometry_status": "retained",
+                            "status": "valid_candidate",
+                            "reasons": [],
+                        }
+                    ],
+                }
+            ],
+            "result_image_path": "/tmp/result.jpg",
+        }
+    )
+    module = types.ModuleType("app.services.image_analysis_service")
+    module.analyze_image = mock
+    sys.modules["app.services.image_analysis_service"] = module
+
+    try:
+        response = client.post(
+            "/analyze",
+            files={"image": ("room.jpg", make_image_bytes("JPEG"), "image/jpeg")},
+        )
+    finally:
+        del sys.modules["app.services.image_analysis_service"]
+
+    assert response.status_code == 200
+    furniture = response.json()["furniture"][0]
+    assert furniture["canonical_label"] == "coffee_table"
+    assert furniture["mask_quality"]["status"] == "acceptable"
+    assert furniture["corners"][0]["status"] == "valid_candidate"

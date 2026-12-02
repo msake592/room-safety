@@ -21,6 +21,7 @@ from transformers import (
 from app.config import FURNITURE_LABELS, build_grounding_dino_prompt
 from app.risk_engine.engine import RiskEngine
 from app.risk_engine.labels import describe_furniture_label, describe_hazard_label
+from app.services.corner_analysis_service import analyze_mask_corners
 
 
 GROUNDING_MODEL_ID = "IDEA-Research/grounding-dino-tiny"
@@ -755,6 +756,20 @@ def create_segmentation_result(
     return result_image
 
 
+def attach_corner_analysis(furniture: list[dict], masks: torch.Tensor) -> None:
+    """Her mobilya maskesi için köşe adaylarını ve maske kalitesini ekler."""
+    for item, mask_tensor in zip(furniture, masks):
+        if mask_tensor.ndim == 3:
+            mask_tensor = mask_tensor[0]
+
+        analysis = analyze_mask_corners(
+            mask_tensor.numpy().astype(bool),
+            bounding_box=item["box"],
+        )
+        item["mask_quality"] = analysis["mask_quality"]
+        item["corners"] = analysis["corners"]
+
+
 def save_unmodified_result(image: Image.Image, output_path: Path) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     image.save(output_path, format="JPEG", quality=95)
@@ -856,31 +871,7 @@ def analyze_image(
     risk_scores = [float(risk["score"]) for risk in risk_results]
     risk_labels = [str(risk["label"]) for risk in risk_results]
 
-    if risk_boxes:
-        sam_processor, sam_model = get_sam2(device)
-        masks, _, _ = run_sam2(
-            image=image,
-            boxes=risk_boxes,
-            processor=sam_processor,
-            model=sam_model,
-            device=device,
-        )
-
-        if masks.shape[0] != len(risk_boxes):
-            raise ValueError("SAM2 maske sayısı ile risk sayısı birbiriyle uyuşmuyor.")
-
-        create_segmentation_result(
-            image=image,
-            masks=masks,
-            boxes=risk_boxes,
-            scores=risk_scores,
-            labels=risk_labels,
-            output_path=segmented_output_path,
-        )
-    else:
-        save_unmodified_result(image, segmented_output_path)
-
-    # Mobilyalar risk üretmez; köşe analizi için ayrı bir listede döner.
+    # Mobilyalar risk üretmez; köşe adayları için ayrı bir listede döner.
     furniture: list[dict] = []
 
     if detect_furniture_items:
@@ -895,6 +886,44 @@ def analyze_image(
             model=grounding_model,
             device=device,
         )
+
+    furniture_boxes = [list(item["box"]) for item in furniture]
+    all_boxes = risk_boxes + furniture_boxes
+
+    # Riskli nesneler ve mobilyalar tek SAM2 çağrısında maskelenir; görüntü
+    # kodlaması yalnızca bir kez yapılır.
+    if all_boxes:
+        sam_processor, sam_model = get_sam2(device)
+        masks, _, _ = run_sam2(
+            image=image,
+            boxes=all_boxes,
+            processor=sam_processor,
+            model=sam_model,
+            device=device,
+        )
+
+        if masks.shape[0] != len(all_boxes):
+            raise ValueError("SAM2 maske sayısı ile kutu sayısı birbiriyle uyuşmuyor.")
+
+        risk_masks = masks[: len(risk_boxes)]
+        furniture_masks = masks[len(risk_boxes) :]
+    else:
+        risk_masks = furniture_masks = None
+
+    if risk_boxes:
+        create_segmentation_result(
+            image=image,
+            masks=risk_masks,
+            boxes=risk_boxes,
+            scores=risk_scores,
+            labels=risk_labels,
+            output_path=segmented_output_path,
+        )
+    else:
+        save_unmodified_result(image, segmented_output_path)
+
+    if furniture:
+        attach_corner_analysis(furniture, furniture_masks)
 
     total_duration = time.perf_counter() - total_start
 

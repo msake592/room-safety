@@ -104,7 +104,7 @@ Uploads a JPEG or PNG image (max 10 MB) and returns detected objects together wi
 - `detections`: all objects found by Grounding DINO.
 - `risks`: detections that matched a risk rule, with level, score, reason, and recommendation.
 - `result_image_url`: annotated image, served from `GET /analysis-results/{request_id}/result.jpg`.
-- `furniture`: furniture found by a separate Grounding DINO pass (labels in `FURNITURE_LABELS`, `app/config.py`), with a normalized category. Furniture does not create risks yet; it is the input for the upcoming corner analysis.
+- `furniture`: furniture found by a separate Grounding DINO pass (labels in `FURNITURE_LABELS`, `app/config.py`), with a normalized category. Each furniture item also carries `mask_quality` and `corners`: image-space corner candidates (position, angle, convexity, roundness estimate, validation status) extracted from its SAM2 mask by `app/services/corner_analysis_service.py`. Furniture does not create risks yet, and a corner candidate is not a claim that the corner is physically sharp.
 
 Example response (abridged):
 
