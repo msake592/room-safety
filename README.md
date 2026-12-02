@@ -104,7 +104,7 @@ Uploads a JPEG or PNG image (max 10 MB) and returns detected objects together wi
 - `detections`: all objects found by Grounding DINO.
 - `risks`: detections that matched a risk rule, with level, score, reason, and recommendation.
 - `result_image_url`: annotated image, served from `GET /analysis-results/{request_id}/result.jpg`.
-- `furniture`: furniture found by a separate Grounding DINO pass (labels in `FURNITURE_LABELS`, `app/config.py`), with a normalized category. Each furniture item also carries `mask_quality` and `corners`: image-space corner candidates (position, angle, convexity, roundness estimate, validation status) extracted from its SAM2 mask by `app/services/corner_analysis_service.py`. Furniture does not create risks yet, and a corner candidate is not a claim that the corner is physically sharp.
+- `furniture`: furniture found by a separate Grounding DINO pass (labels in `FURNITURE_LABELS`, `app/config.py`), with a normalized category. Each furniture item also carries `mask_quality` and `corners`: image-space corner candidates (position, angle, convexity, roundness estimate, validation status) extracted from its SAM2 mask by `app/services/corner_analysis_service.py`. A corner candidate is not a claim that the corner is physically sharp.
 
 Example response (abridged):
 
@@ -135,6 +135,10 @@ Example response (abridged):
 A room without any hazard returns `200` with `"detections": []` and `"risks": []`.
 
 Errors use the shape `{"error": {"code": "...", "message": "..."}}` with codes `UNSUPPORTED_MEDIA_TYPE`, `INVALID_IMAGE`, `FILE_TOO_LARGE`, and `ANALYSIS_FAILED`.
+
+### Furniture corner risks
+
+Furniture corners produce risks through `furniture_corner` in `config/risk_rules.json`: a category prior (`base_score` per rule) plus a geometry modifier. Geometry only counts when the mask quality is `acceptable` and at least one `valid_candidate` convex corner exists (`geometry_confidence: high`): sharp-looking corners add `sharp_corner_bonus`, rounded ones apply `rounded_corner_penalty`. Otherwise only the category prior applies. Risks are returned in `risks` with `risk_type: "furniture_corner"` and a `corner_evidence` summary, and are marked on the result image. Cabinets and shelves currently have no rule. The thresholds were set from a handful of masks and need recalibration on a labelled set.
 
 ### Adding a hazard
 

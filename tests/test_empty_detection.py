@@ -162,3 +162,24 @@ def test_build_furniture_detections_adds_category_fields() -> None:
 def test_build_furniture_detections_rejects_mismatched_lengths() -> None:
     with pytest.raises(ValueError):
         service.build_furniture_detections(boxes=[[0, 0, 1, 1]], scores=[], labels=[])
+
+
+def test_furniture_overlay_is_drawn_and_saved(tmp_path) -> None:
+    from PIL import Image
+
+    risk = {
+        "label": "coffee table",
+        "display_label": "Coffee table",
+        "risk_score": 75,
+        "box": [5.0, 5.0, 50.0, 50.0],
+        "corner_evidence": {"sharp_corners": [{"x": 10, "y": 10}]},
+    }
+    plain = tmp_path / "plain.jpg"
+    marked = tmp_path / "marked.jpg"
+    image = Image.new("RGB", (64, 64), "white")
+
+    service.save_unmodified_result(image, plain)
+    service.save_unmodified_result(image, marked, [risk])
+
+    assert plain.read_bytes() != marked.read_bytes()
+    assert image.getpixel((10, 10)) == (255, 255, 255)  # orijinal görsel değişmez

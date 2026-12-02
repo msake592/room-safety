@@ -63,6 +63,8 @@ class RiskResponse(DetectionResponse):
     model_config = ConfigDict(extra="allow")
 
     rule_id: str | None = None
+    risk_type: str | None = None
+    corner_evidence: dict[str, Any] | None = None
     risk_level: str | None = None
     risk_score: int | float | None = None
     reason: str | None = None

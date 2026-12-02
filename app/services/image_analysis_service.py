@@ -699,6 +699,30 @@ def run_sam2(
     return masks, iou_scores, inference_duration
 
 
+def draw_furniture_risk_overlays(
+    image: Image.Image,
+    furniture_risks: list[dict] | None,
+) -> None:
+    """Riskli mobilyanın kutusunu ve keskin görünen köşe adaylarını çizer."""
+    if not furniture_risks:
+        return
+
+    draw = ImageDraw.Draw(image)
+
+    for risk in furniture_risks:
+        x_min, y_min, x_max, y_max = risk["box"]
+        draw.rectangle((x_min, y_min, x_max, y_max), outline="orange", width=3)
+        draw.text(
+            (x_min, max(0, y_min - 18)),
+            f"{risk.get('display_label') or risk['label']} corners | risk {risk['risk_score']}",
+            fill="orange",
+        )
+
+        for corner in risk.get("corner_evidence", {}).get("sharp_corners", []):
+            x, y = corner["x"], corner["y"]
+            draw.ellipse((x - 6, y - 6, x + 6, y + 6), outline="red", fill="orange", width=2)
+
+
 def create_segmentation_result(
     image: Image.Image,
     masks: torch.Tensor,
@@ -706,6 +730,7 @@ def create_segmentation_result(
     scores: list[float],
     labels: list[str],
     output_path: Path,
+    furniture_risks: list[dict] | None = None,
 ) -> Image.Image:
     image_array = np.asarray(image).copy()
     overlay = image_array.copy()
@@ -748,6 +773,8 @@ def create_segmentation_result(
             fill="red",
         )
 
+    draw_furniture_risk_overlays(result_image, furniture_risks)
+
     print("result.jpg kaydediliyor...")
     result_image.save(output_path, format="JPEG", quality=95)
     print(f"result.jpg kaydedildi: {output_path.resolve()}")
@@ -770,10 +797,17 @@ def attach_corner_analysis(furniture: list[dict], masks: torch.Tensor) -> None:
         item["corners"] = analysis["corners"]
 
 
-def save_unmodified_result(image: Image.Image, output_path: Path) -> None:
+def save_unmodified_result(
+    image: Image.Image,
+    output_path: Path,
+    furniture_risks: list[dict] | None = None,
+) -> None:
+    """Maskelenecek riskli nesne yoksa görseli kaydeder (varsa mobilya işaretleriyle)."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    image.save(output_path, format="JPEG", quality=95)
-    print("Riskli nesne bulunamadı, orijinal görsel kaydedildi:", output_path)
+    result_image = image.copy()
+    draw_furniture_risk_overlays(result_image, furniture_risks)
+    result_image.save(output_path, format="JPEG", quality=95)
+    print("Maskelenecek riskli nesne yok, görsel kaydedildi:", output_path)
 
 
 def analyze_image(
@@ -848,13 +882,6 @@ def analyze_image(
     print_risk_summary(detections=detections, risk_results=risk_results)
 
     risk_output_path = output_path / "risk_analysis.json"
-    save_risk_analysis(
-        image_path=resolved_image_path,
-        risk_engine=risk_engine,
-        detections=detections,
-        risk_results=risk_results,
-        output_path=risk_output_path,
-    )
 
     boxed_output_path = output_path / "grounding_dino_local_result.jpg"
     draw_detection_boxes(
@@ -910,6 +937,16 @@ def analyze_image(
     else:
         risk_masks = furniture_masks = None
 
+    furniture_risks: list[dict] = []
+
+    if furniture:
+        attach_corner_analysis(furniture, furniture_masks)
+        furniture_risks = risk_engine.evaluate_furniture(furniture)
+
+    # Mobilya köşe riskleri de aynı `risks` listesinde döner; nesne türü
+    # önceliği ve köşe kanıtı `risk_type`/`corner_evidence` alanlarında görünür.
+    all_risks = risk_results + furniture_risks
+
     if risk_boxes:
         create_segmentation_result(
             image=image,
@@ -918,12 +955,18 @@ def analyze_image(
             scores=risk_scores,
             labels=risk_labels,
             output_path=segmented_output_path,
+            furniture_risks=furniture_risks,
         )
     else:
-        save_unmodified_result(image, segmented_output_path)
+        save_unmodified_result(image, segmented_output_path, furniture_risks)
 
-    if furniture:
-        attach_corner_analysis(furniture, furniture_masks)
+    save_risk_analysis(
+        image_path=resolved_image_path,
+        risk_engine=risk_engine,
+        detections=detections,
+        risk_results=all_risks,
+        output_path=risk_output_path,
+    )
 
     total_duration = time.perf_counter() - total_start
 
@@ -931,6 +974,7 @@ def analyze_image(
     print("Mobilya sayısı:", len(furniture))
     print("Toplam seçilen nesne sayısı:", len(boxes))
     print("İşaretlenen riskli nesne sayısı:", len(risk_boxes))
+    print("Mobilya köşe riski sayısı:", len(furniture_risks))
     print("Risk analizi:", risk_output_path)
     print("Kutu sonucu:", boxed_output_path)
     print("Maskeleme sonucu:", segmented_output_path)
@@ -941,8 +985,8 @@ def analyze_image(
         "image_path": str(resolved_image_path),
         "detection_count": len(detections),
         "detections": detections,
-        "risk_count": len(risk_results),
-        "risks": risk_results,
+        "risk_count": len(all_risks),
+        "risks": all_risks,
         "furniture_count": len(furniture),
         "furniture": furniture,
         "result_image_path": str(segmented_output_path),
