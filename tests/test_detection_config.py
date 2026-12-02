@@ -33,3 +33,29 @@ def test_detection_service_uses_configured_grounding_dino_prompt() -> None:
     assert "from app.config import build_grounding_dino_prompt" in service_source
     assert "DEFAULT_TEXT_PROMPT = build_grounding_dino_prompt()" in service_source
     assert 'DEFAULT_TEXT_PROMPT = "knife."' not in service_source
+
+
+def test_every_prompt_label_is_covered_by_a_risk_rule() -> None:
+    from app.risk_engine.engine import RiskEngine
+
+    engine = RiskEngine()
+
+    for label in DANGEROUS_OBJECT_LABELS:
+        detection = {"label": label, "score": 0.9, "box": [0.0, 0.0, 1.0, 1.0]}
+
+        assert engine.evaluate([detection]), f"'{label}' için risk kuralı yok"
+
+
+def test_every_risk_rule_is_reachable_from_prompt_labels() -> None:
+    from app.risk_engine.engine import RiskEngine
+
+    engine = RiskEngine()
+    reachable_rule_ids = {
+        risk["rule_id"]
+        for label in DANGEROUS_OBJECT_LABELS
+        for risk in engine.evaluate(
+            [{"label": label, "score": 0.9, "box": [0.0, 0.0, 1.0, 1.0]}]
+        )
+    }
+
+    assert {rule["id"] for rule in engine.rules} == reachable_rule_ids

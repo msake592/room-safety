@@ -11,9 +11,11 @@ The current version focuses on children between the ages of 2 and 6 and demonstr
 - Detects potentially dangerous objects in indoor environments
 - Segments detected objects for more accurate localization
 - Evaluates detected objects using a rule-based risk engine
-- Returns risk level, explanation, and safety recommendation
-- REST API built with FastAPI
-- Docker support for containerized deployment
+- Returns risk level, explanation, and safety recommendation (in Turkish)
+- Returns an annotated result image with masks for risky objects only
+- Returns an empty result (not an error) when no hazard is found
+- REST API built with FastAPI and a React + Vite web interface
+- Docker support and Cloud Run deployment via GitHub Actions
 
 ---
 
@@ -22,11 +24,14 @@ The current version focuses on children between the ages of 2 and 6 and demonstr
 The analysis pipeline follows these steps:
 
 1. An image is uploaded to the API.
-2. Grounding DINO detects relevant objects.
-3. SAM2 generates segmentation masks for detected objects.
+2. Grounding DINO detects the objects listed in `app/config.py`.
+3. Detections are filtered by score and class-aware NMS.
 4. The detected objects are passed to the risk engine.
-5. The risk engine evaluates each object according to predefined safety rules.
-6. A structured JSON response is returned with detected risks and recommendations.
+5. The risk engine evaluates each object according to predefined safety rules in `config/risk_rules.json`.
+6. SAM2 generates segmentation masks only for objects that matched a risk rule.
+7. A structured JSON response and an annotated result image are returned.
+
+If nothing hazardous is detected, SAM2 is skipped, the original image is returned as the result image, and `risks` is an empty list.
 
 ---
 
@@ -36,6 +41,12 @@ The analysis pipeline follows these steps:
 
 - FastAPI
 - Python
+
+### Frontend
+
+- React
+- Vite
+- TypeScript
 
 ### Computer Vision
 
@@ -53,14 +64,18 @@ The analysis pipeline follows these steps:
 room-safety/
 │
 ├── app/
-│   ├── api/
-│   ├── models/
-│   ├── risk_engine/
-│   ├── services/
-│   └── main.py
+│   ├── risk_engine/      # label normalization + rule-based risk engine
+│   ├── schemas/          # Pydantic request/response models
+│   ├── services/         # Grounding DINO + SAM2 analysis pipeline
+│   ├── config.py         # hazard labels used to build the detection prompt
+│   └── main.py           # FastAPI app
 │
 ├── config/
-├── test-images/
+│   └── risk_rules.json   # risk rules (one rule per hazard category)
+├── experiments/
+│   └── corner_detection/ # experimental sharp-corner analysis (not in the API yet)
+├── frontend/             # React + Vite web interface
+├── tests/
 ├── Dockerfile
 ├── requirements.txt
 └── README.md
@@ -84,23 +99,49 @@ Returns the current API status.
 POST /analyze
 ```
 
-Uploads an image and returns detected objects together with their risk evaluation.
+Uploads a JPEG or PNG image (max 10 MB) and returns detected objects together with their risk evaluation.
 
-Example response:
+- `detections`: all objects found by Grounding DINO.
+- `risks`: detections that matched a risk rule, with level, score, reason, and recommendation.
+- `result_image_url`: annotated image, served from `GET /analysis-results/{request_id}/result.jpg`.
+
+Example response (abridged):
 
 ```json
 {
-  "detections": [
+  "image_name": "room.jpg",
+  "detection_count": 1,
+  "detections": [{ "label": "knife", "score": 0.91, "box": [10.0, 20.0, 80.0, 90.0] }],
+  "risk_count": 1,
+  "risks": [
     {
-      "label": "kitchen knife",
+      "label": "knife",
+      "display_label": "Knife",
+      "score": 0.91,
+      "box": [10.0, 20.0, 80.0, 90.0],
+      "rule_id": "sharp_object_knife",
       "risk_level": "high",
       "risk_score": 90,
-      "reason": "Sharp object within a child's reach.",
-      "recommendation": "Store the knife in a secure location."
+      "reason": "...",
+      "recommendation": "...",
+      "target_group": "children_2_6"
     }
-  ]
+  ],
+  "result_image_url": "/analysis-results/<request_id>/result.jpg"
 }
 ```
+
+A room without any hazard returns `200` with `"detections": []` and `"risks": []`.
+
+Errors use the shape `{"error": {"code": "...", "message": "..."}}` with codes `UNSUPPORTED_MEDIA_TYPE`, `INVALID_IMAGE`, `FILE_TOO_LARGE`, and `ANALYSIS_FAILED`.
+
+### Adding a hazard
+
+1. Add the label to `DANGEROUS_OBJECT_LABELS` in `app/config.py`.
+2. Add a category in `app/risk_engine/labels.py`.
+3. Add a rule in `config/risk_rules.json`.
+
+`tests/test_detection_config.py` fails if a prompt label has no rule or a rule can never be reached.
 
 ---
 
@@ -159,6 +200,20 @@ Swagger UI:
 http://127.0.0.1:8000/docs
 ```
 
+Run the tests.
+
+```bash
+pytest
+```
+
+Run the frontend (separate terminal).
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
 ---
 
 ### Option 2 – Docker
@@ -182,15 +237,15 @@ docker run -p 8000:8000 room-safety
 - Currently optimized for indoor environments.
 - Focuses only on safety rules for children aged 2–6.
 - Uses predefined safety rules instead of a learned risk model.
-- No web interface yet.
+- Risk scores depend only on the object type, not on its position or reach.
 
 ---
 
 ## Roadmap
 
-- [ ] Build a frontend application
-- [ ] Deploy the API to the cloud
-- [ ] Add dangerous corner detection
+- [x] Build a frontend application
+- [x] Deploy the API to the cloud
+- [ ] Add dangerous corner detection (experimental work in `experiments/corner_detection/`)
 - [ ] Expand the rule set for more household hazards
 - [ ] Support additional target groups
 

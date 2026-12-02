@@ -16,7 +16,6 @@ DANGEROUS_OBJECT_LABELS: tuple[str, ...] = (
     "power cable",
     "lighter",
     "matchbox",
-    "glass bottle",
 )
 
 

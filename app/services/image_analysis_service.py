@@ -340,13 +340,9 @@ def extract_detections(
     print("Skor filtresi sonrası tespit sayısı:", len(scored_boxes))
 
     if not scored_boxes:
-        raise RuntimeError(
-            "\nBelirlenen minimum skor üzerinde kutu bulunamadı.\n"
-            "Olası sebepler:\n"
-            "- Minimum skor veya threshold değerleri yüksek olabilir.\n"
-            "- Prompt görseldeki nesne için uygun olmayabilir.\n"
-            "- Grounding DINO nesneyi tespit edememiş olabilir."
-        )
+        # Tehlikeli nesne içermeyen bir oda hata değil, geçerli (boş) bir sonuçtur.
+        print("Minimum skor üzerinde tespit bulunamadı; boş sonuç döndürülüyor.")
+        return [], [], []
 
     selected_boxes, selected_scores, selected_labels = apply_class_aware_nms(
         boxes=scored_boxes,
@@ -598,6 +594,12 @@ def create_segmentation_result(
     return result_image
 
 
+def save_unmodified_result(image: Image.Image, output_path: Path) -> None:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    image.save(output_path, format="JPEG", quality=95)
+    print("Riskli nesne bulunamadı, orijinal görsel kaydedildi:", output_path)
+
+
 def analyze_image(
     image_path: str | Path,
     *,
@@ -685,31 +687,41 @@ def analyze_image(
         output_path=boxed_output_path,
     )
 
-    sam_processor, sam_model = get_sam2(device)
-    masks, _, _ = run_sam2(
-        image=image,
-        boxes=boxes,
-        processor=sam_processor,
-        model=sam_model,
-        device=device,
-    )
+    # Yalnızca bir risk kuralıyla eşleşen nesneler maskelenir ve işaretlenir;
+    # kuralı olmayan tespitler görselde risk gibi görünmemeli.
+    risk_boxes = [list(risk["box"]) for risk in risk_results]
+    risk_scores = [float(risk["score"]) for risk in risk_results]
+    risk_labels = [str(risk["label"]) for risk in risk_results]
 
-    if masks.shape[0] != len(detections):
-        raise ValueError("SAM2 maske sayısı ile detection sayısı birbiriyle uyuşmuyor.")
+    if risk_boxes:
+        sam_processor, sam_model = get_sam2(device)
+        masks, _, _ = run_sam2(
+            image=image,
+            boxes=risk_boxes,
+            processor=sam_processor,
+            model=sam_model,
+            device=device,
+        )
 
-    create_segmentation_result(
-        image=image,
-        masks=masks,
-        boxes=boxes,
-        scores=scores,
-        labels=labels,
-        output_path=segmented_output_path,
-    )
+        if masks.shape[0] != len(risk_boxes):
+            raise ValueError("SAM2 maske sayısı ile risk sayısı birbiriyle uyuşmuyor.")
+
+        create_segmentation_result(
+            image=image,
+            masks=masks,
+            boxes=risk_boxes,
+            scores=risk_scores,
+            labels=risk_labels,
+            output_path=segmented_output_path,
+        )
+    else:
+        save_unmodified_result(image, segmented_output_path)
 
     total_duration = time.perf_counter() - total_start
 
     print("\n=== TEST TAMAMLANDI ===")
     print("Toplam seçilen nesne sayısı:", len(boxes))
+    print("İşaretlenen riskli nesne sayısı:", len(risk_boxes))
     print("Risk analizi:", risk_output_path)
     print("Kutu sonucu:", boxed_output_path)
     print("Maskeleme sonucu:", segmented_output_path)

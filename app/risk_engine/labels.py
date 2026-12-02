@@ -49,6 +49,27 @@ _HAZARD_CATEGORIES: tuple[HazardCategory, ...] = (
         ),
     ),
     HazardCategory(
+        canonical_label="electrical_cable",
+        display_label="Electrical cable",
+        phrases=(
+            "electrical cable",
+            "power cable",
+        ),
+    ),
+    HazardCategory(
+        canonical_label="lighter",
+        display_label="Lighter",
+        phrases=("lighter",),
+    ),
+    HazardCategory(
+        canonical_label="matchbox",
+        display_label="Matchbox",
+        phrases=(
+            "matchbox",
+            "match box",
+        ),
+    ),
+    HazardCategory(
         canonical_label="medicine_bottle",
         display_label="Medicine bottle",
         phrases=(
@@ -117,6 +138,11 @@ def _select_best_category(label: str) -> HazardCategory | None:
         or "cleaning product bottle" in category_by_label["detergent_bottle"][1]
     ):
         return category_by_label["detergent_bottle"][0]
+
+    # Prizler kablolardan daha belirleyicidir; "outlet ... cable" birleşik
+    # etiketlerinde prizin kazanması açıkça tanımlanır.
+    if "electrical_outlet" in category_by_label:
+        return category_by_label["electrical_outlet"][0]
 
     return sorted(
         matches,

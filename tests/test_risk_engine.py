@@ -43,6 +43,13 @@ def risk_engine() -> RiskEngine:
             "chemical_product_access",
         ),
         ("kitchen knife", "knife", "sharp_object_knife"),
+        ("lighter", "lighter", "fire_hazard_lighter"),
+        ("matchbox", "matchbox", "fire_hazard_matchbox"),
+        (
+            "electrical cable power cable",
+            "electrical_cable",
+            "electrical_cable_access",
+        ),
     ],
 )
 def test_normalized_hazard_labels_match_expected_rules(
