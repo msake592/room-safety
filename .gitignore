@@ -39,10 +39,14 @@ models/
 # Generated outputs
 outputs/*
 !outputs/.gitkeep
+experiments/corner_detection/results/*
+!experiments/corner_detection/results/.gitkeep
 
 # Test images
 test-images/*
 !test-images/.gitkeep
+experiments/corner_detection/images/*
+!experiments/corner_detection/images/.gitkeep
 
 # Logs
 *.log
