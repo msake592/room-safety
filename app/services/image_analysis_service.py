@@ -159,6 +159,79 @@ def get_grounding_dino(
     return _GROUNDING_PROCESSOR, _GROUNDING_MODEL
 
 
+def split_prompt_phrases(prompt: str) -> list[tuple[str, int, int]]:
+    """Grounding DINO prompt'unu ('a. b c.') (ifade, başlangıç, bitiş) listesine ayırır."""
+    phrases: list[tuple[str, int, int]] = []
+    position = 0
+
+    for part in prompt.split("."):
+        start = position
+        position += len(part) + 1
+        text = part.strip()
+
+        if not text:
+            continue
+
+        offset = part.index(text)
+        phrases.append((text, start + offset, start + offset + len(text)))
+
+    return phrases
+
+
+def build_phrase_token_map(
+    tokenizer,
+    prompt: str,
+    expected_input_ids: torch.Tensor,
+) -> dict[str, list[int]]:
+    """Her prompt ifadesinin token indekslerini döndürür.
+
+    Tokenizasyon modelin gerçek girdisiyle eşleşmezse boş sözlük döner;
+    çağıran taraf eski (birleşik etiket) davranışına düşer.
+    """
+    encoded = tokenizer(prompt, return_offsets_mapping=True)
+
+    if list(encoded["input_ids"]) != expected_input_ids.tolist():
+        return {}
+
+    token_map: dict[str, list[int]] = {}
+
+    for phrase, start, end in split_prompt_phrases(prompt):
+        indices = [
+            index
+            for index, (token_start, token_end) in enumerate(encoded["offset_mapping"])
+            if token_end > token_start and token_start >= start and token_end <= end
+        ]
+
+        if indices and phrase not in token_map:
+            token_map[phrase] = indices
+
+    return token_map
+
+
+def resolve_phrase_labels(
+    token_probabilities: torch.Tensor,
+    phrase_token_map: dict[str, list[int]],
+) -> tuple[list[str], list[float]]:
+    """Her kutu için prompt ifadelerinden en olasısını seçer.
+
+    Grounding DINO eşik üstü tüm token'ları tek etikette birleştirir
+    ('cabinet dresser shelf'). Burada her ifadenin token olasılıklarının
+    ortalaması karşılaştırılır; böylece kutu tek bir ifadeye atanır.
+    Eşitlikte prompt'ta daha önce gelen ifade kazanır.
+    """
+    phrases = list(phrase_token_map)
+    phrase_scores = torch.stack(
+        [token_probabilities[:, phrase_token_map[phrase]].mean(dim=-1) for phrase in phrases],
+        dim=-1,
+    )
+    best_scores, best_indices = phrase_scores.max(dim=-1)
+
+    return (
+        [phrases[index] for index in best_indices.tolist()],
+        [float(score) for score in best_scores.tolist()],
+    )
+
+
 def run_grounding_dino(
     image: Image.Image,
     text_prompt: str,
@@ -184,6 +257,24 @@ def run_grounding_dino(
             text_threshold=text_threshold,
             target_sizes=[(image.height, image.width)],
         )[0]
+
+        # HF sonuçları sorgu indekslerini döndürmez; aynı eşikle maskeyi yeniden
+        # kurarak kutularla hizalı token olasılıklarını alıyoruz.
+        token_probabilities = torch.sigmoid(outputs.logits[0])
+        kept = token_probabilities.max(dim=-1).values > box_threshold
+        phrase_token_map = build_phrase_token_map(
+            processor.tokenizer,
+            text_prompt,
+            inputs["input_ids"][0].detach().cpu(),
+        )
+
+        if phrase_token_map and int(kept.sum()) == len(results["boxes"]):
+            phrase_labels, phrase_scores = resolve_phrase_labels(
+                token_probabilities[kept].detach().cpu(),
+                phrase_token_map,
+            )
+            results["phrase_labels"] = phrase_labels
+            results["phrase_scores"] = phrase_scores
     except Exception as error:
         raise RuntimeError("Grounding DINO inference başarısız oldu.") from error
 
@@ -283,12 +374,19 @@ def extract_detections(
             "Transformers sürümünü kontrol edin."
         )
 
+    # Tek ifadeye çözülmüş etiketler varsa onları kullan; yoksa birleşik etikete düş.
+    resolved_labels = grounding_results.get("phrase_labels")
+    merged_labels = text_labels
+
+    if resolved_labels is not None and len(resolved_labels) == len(boxes):
+        text_labels = resolved_labels
+
     print("\n=== TÜM GROUNDING DINO TESPİTLERİ ===")
     print("Bulunan kutu sayısı:", len(boxes))
     print("Ham tespit sayısı:", len(boxes))
 
-    for index, (box, score, label) in enumerate(
-        zip(boxes, scores, text_labels),
+    for index, (box, score, label, merged_label) in enumerate(
+        zip(boxes, scores, text_labels, merged_labels),
         start=1,
     ):
         box_values = box.detach().cpu().tolist()
@@ -298,7 +396,7 @@ def extract_detections(
         box_height = y_max - y_min
 
         print(
-            f"{index}. Etiket: {label} | "
+            f"{index}. Etiket: {label} (ham: {merged_label}) | "
             f"Skor: {score_value:.4f} | "
             f"Kutu: {[round(value, 2) for value in box_values]} | "
             f"Genişlik: {box_width:.2f} | "
