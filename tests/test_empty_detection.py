@@ -142,3 +142,23 @@ def test_extract_detections_falls_back_to_merged_labels() -> None:
     )
 
     assert labels == ["cabinet dresser shelf"]
+
+
+def test_build_furniture_detections_adds_category_fields() -> None:
+    furniture = service.build_furniture_detections(
+        boxes=[[1.0, 2.0, 30.0, 40.0], [5.0, 5.0, 9.0, 9.0]],
+        scores=[0.8, 0.4],
+        labels=["coffee table", "cabinet dresser shelf"],
+    )
+
+    assert [item["canonical_label"] for item in furniture] == [
+        "coffee_table",
+        "unknown_furniture",
+    ]
+    assert furniture[0]["display_label"] == "Coffee table"
+    assert furniture[0]["box"] == [1.0, 2.0, 30.0, 40.0]
+
+
+def test_build_furniture_detections_rejects_mismatched_lengths() -> None:
+    with pytest.raises(ValueError):
+        service.build_furniture_detections(boxes=[[0, 0, 1, 1]], scores=[], labels=[])

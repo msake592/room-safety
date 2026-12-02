@@ -35,6 +35,10 @@ class DetectionResponse(BaseModel):
     box: list[float]
 
 
+class FurnitureResponse(DetectionResponse):
+    pass
+
+
 class RiskResponse(DetectionResponse):
     model_config = ConfigDict(extra="allow")
 
@@ -55,6 +59,8 @@ class AnalysisResponse(BaseModel):
     detections: list[DetectionResponse]
     risk_count: int | None = None
     risks: list[RiskResponse]
+    furniture_count: int = 0
+    furniture: list[FurnitureResponse] = []
     result_image_path: str
     result_image_url: str | None = None
     risk_analysis_path: str | None = None

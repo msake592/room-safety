@@ -18,15 +18,16 @@ from transformers import (
     Sam2Processor,
 )
 
-from app.config import build_grounding_dino_prompt
+from app.config import FURNITURE_LABELS, build_grounding_dino_prompt
 from app.risk_engine.engine import RiskEngine
-from app.risk_engine.labels import describe_hazard_label
+from app.risk_engine.labels import describe_furniture_label, describe_hazard_label
 
 
 GROUNDING_MODEL_ID = "IDEA-Research/grounding-dino-tiny"
 SAM2_MODEL_ID = "facebook/sam2.1-hiera-tiny"
 
 DEFAULT_TEXT_PROMPT = build_grounding_dino_prompt()
+DEFAULT_FURNITURE_PROMPT = build_grounding_dino_prompt(FURNITURE_LABELS)
 DEFAULT_BOX_THRESHOLD = 0.20
 DEFAULT_TEXT_THRESHOLD = 0.10
 DEFAULT_MIN_SCORE = 0.30
@@ -528,6 +529,68 @@ def build_risk_detections(
     return detections
 
 
+def build_furniture_detections(
+    boxes: list[list[float]],
+    scores: list[float],
+    labels: list[str],
+) -> list[dict]:
+    if not (len(boxes) == len(scores) == len(labels)):
+        raise ValueError("Bounding box, score ve label sayıları birbiriyle uyuşmuyor.")
+
+    furniture = []
+
+    for box, score, label in zip(boxes, scores, labels):
+        normalized_label = describe_furniture_label(str(label))
+
+        if normalized_label is None:
+            continue
+
+        furniture.append(
+            {
+                "label": str(label),
+                "raw_label": normalized_label.raw_label,
+                "canonical_label": normalized_label.canonical_label,
+                "display_label": normalized_label.display_label,
+                "score": float(score),
+                "box": [float(value) for value in box],
+            }
+        )
+
+    return furniture
+
+
+def detect_furniture(
+    image: Image.Image,
+    *,
+    prompt: str,
+    box_threshold: float,
+    text_threshold: float,
+    min_score: float,
+    nms_iou_threshold: float,
+    processor: AutoProcessor,
+    model: AutoModelForZeroShotObjectDetection,
+    device: torch.device,
+) -> list[dict]:
+    """Köşe analizi için mobilyaları ayrı bir Grounding DINO geçişiyle bulur."""
+    results = run_grounding_dino(
+        image=image,
+        text_prompt=prompt,
+        box_threshold=box_threshold,
+        text_threshold=text_threshold,
+        processor=processor,
+        model=model,
+        device=device,
+    )
+    boxes, scores, labels = extract_detections(
+        grounding_results=results,
+        minimum_score=min_score,
+        nms_iou_threshold=nms_iou_threshold,
+        image_size=image.size,
+    )
+
+    return build_furniture_detections(boxes=boxes, scores=scores, labels=labels)
+
+
 def get_risk_engine() -> RiskEngine:
     global _RISK_ENGINE
 
@@ -709,6 +772,8 @@ def analyze_image(
     output_directory: str | Path | None = None,
     result_image_path: str | Path | None = None,
     print_debug: bool = True,
+    detect_furniture_items: bool = True,
+    furniture_prompt: str = DEFAULT_FURNITURE_PROMPT,
 ) -> dict:
     total_start = time.perf_counter()
     repo_root = get_repo_root()
@@ -815,9 +880,26 @@ def analyze_image(
     else:
         save_unmodified_result(image, segmented_output_path)
 
+    # Mobilyalar risk üretmez; köşe analizi için ayrı bir listede döner.
+    furniture: list[dict] = []
+
+    if detect_furniture_items:
+        furniture = detect_furniture(
+            image,
+            prompt=furniture_prompt,
+            box_threshold=box_threshold,
+            text_threshold=text_threshold,
+            min_score=min_score,
+            nms_iou_threshold=nms_iou_threshold,
+            processor=grounding_processor,
+            model=grounding_model,
+            device=device,
+        )
+
     total_duration = time.perf_counter() - total_start
 
     print("\n=== TEST TAMAMLANDI ===")
+    print("Mobilya sayısı:", len(furniture))
     print("Toplam seçilen nesne sayısı:", len(boxes))
     print("İşaretlenen riskli nesne sayısı:", len(risk_boxes))
     print("Risk analizi:", risk_output_path)
@@ -832,6 +914,8 @@ def analyze_image(
         "detections": detections,
         "risk_count": len(risk_results),
         "risks": risk_results,
+        "furniture_count": len(furniture),
+        "furniture": furniture,
         "result_image_path": str(segmented_output_path),
         "risk_analysis_path": str(risk_output_path),
         "boxed_image_path": str(boxed_output_path),

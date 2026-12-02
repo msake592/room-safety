@@ -104,6 +104,7 @@ Uploads a JPEG or PNG image (max 10 MB) and returns detected objects together wi
 - `detections`: all objects found by Grounding DINO.
 - `risks`: detections that matched a risk rule, with level, score, reason, and recommendation.
 - `result_image_url`: annotated image, served from `GET /analysis-results/{request_id}/result.jpg`.
+- `furniture`: furniture found by a separate Grounding DINO pass (labels in `FURNITURE_LABELS`, `app/config.py`), with a normalized category. Furniture does not create risks yet; it is the input for the upcoming corner analysis.
 
 Example response (abridged):
 
