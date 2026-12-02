@@ -823,7 +823,14 @@ def analyze_image(
     print_debug: bool = True,
     detect_furniture_items: bool = True,
     furniture_prompt: str = DEFAULT_FURNITURE_PROMPT,
+    furniture_masks_out: list[np.ndarray] | None = None,
 ) -> dict:
+    """Görseli analiz eder.
+
+    `furniture_masks_out` verilirse, mobilya SAM2 maskeleri (öğe başına bool
+    dizisi, `furniture` sırasıyla) bu listeye eklenir. Değerlendirme araçları
+    eşik taraması için kullanır; API bu parametreyi vermez.
+    """
     total_start = time.perf_counter()
     repo_root = get_repo_root()
 
@@ -941,6 +948,12 @@ def analyze_image(
 
     if furniture:
         attach_corner_analysis(furniture, furniture_masks)
+
+        if furniture_masks_out is not None:
+            for mask_tensor in furniture_masks:
+                mask_tensor = mask_tensor[0] if mask_tensor.ndim == 3 else mask_tensor
+                furniture_masks_out.append(mask_tensor.numpy().astype(bool))
+
         furniture_risks = risk_engine.evaluate_furniture(furniture)
 
     # Mobilya köşe riskleri de aynı `risks` listesinde döner; nesne türü

@@ -51,3 +51,10 @@ experiments/corner_detection/images/*
 # Logs
 *.log
 logs/
+
+# Evaluation: images may show private rooms; cache/previews/reports are regenerable
+evaluation/images/*
+!evaluation/images/.gitkeep
+evaluation/cache/
+evaluation/previews/
+evaluation/report.json
