@@ -4,6 +4,7 @@ import type {
   AnalysisError,
   AnalysisResponse,
   AnalysisStatus,
+  CornerEvidence,
   Detection,
   Risk,
 } from '../types/analysis';
@@ -56,6 +57,62 @@ function getUniqueRecommendations(risks: Risk[]): string[] {
   return Array.from(recommendations);
 }
 
+function formatMaskQuality(status?: string | null): string {
+  if (status === 'acceptable') {
+    return 'Clear';
+  }
+
+  if (status === 'review') {
+    return 'Partly unclear';
+  }
+
+  if (status === 'unreliable') {
+    return 'Unreliable';
+  }
+
+  return 'Unknown';
+}
+
+function CornerEvidenceDetails({ evidence }: { evidence: CornerEvidence }) {
+  const isVerified = evidence.geometry_confidence === 'high';
+  const summary = isVerified
+    ? evidence.sharp_corner_count > 0
+      ? `${evidence.sharp_corner_count} sharp-looking corner${
+          evidence.sharp_corner_count === 1 ? '' : 's'
+        } found and marked on the image.`
+      : 'Corners look rounded in the photo, so the risk is lowered.'
+    : 'The corner shape could not be verified from this photo, so this risk is based on the furniture type.';
+
+  return (
+    <div className={`corner-evidence corner-evidence-${evidence.geometry_confidence}`}>
+      <div className="corner-evidence-header">
+        <span className="corner-evidence-title">Corner evidence</span>
+        <span className="corner-evidence-confidence">
+          {isVerified ? 'Verified in photo' : 'Not verified'}
+        </span>
+      </div>
+      <p className="corner-evidence-summary">{summary}</p>
+      <dl className="corner-evidence-metrics">
+        <div>
+          <dt>Sharp-looking</dt>
+          <dd>{evidence.sharp_corner_count}</dd>
+        </div>
+        <div>
+          <dt>Rounded</dt>
+          <dd>{evidence.rounded_corner_count}</dd>
+        </div>
+        <div>
+          <dt>Outline quality</dt>
+          <dd>{formatMaskQuality(evidence.mask_quality_status)}</dd>
+        </div>
+      </dl>
+      <p className="corner-evidence-note">
+        Estimated from a 2D photo. It cannot confirm that a corner is physically sharp.
+      </p>
+    </div>
+  );
+}
+
 function HazardCard({ risk }: { risk: Risk }) {
   const title = risk.display_label ?? risk.canonical_label ?? risk.label;
 
@@ -89,6 +146,7 @@ function HazardCard({ risk }: { risk: Risk }) {
         ) : null}
       </dl>
       {risk.reason ? <p className="hazard-reason">{risk.reason}</p> : null}
+      {risk.corner_evidence ? <CornerEvidenceDetails evidence={risk.corner_evidence} /> : null}
     </li>
   );
 }
