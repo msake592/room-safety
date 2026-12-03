@@ -88,6 +88,20 @@ class RiskEngine:
 
         return None
 
+    @staticmethod
+    def _meets_min_detection_score(rule: dict, score: object) -> bool:
+        """Kuralın isteğe bağlı `min_detection_score` değerini uygular.
+
+        Genel tespit eşiği düşük tutulur; yanlış alarm üreten nesneler için
+        kural başına daha yüksek bir eşik tanımlanabilir.
+        """
+        minimum = rule.get("min_detection_score")
+
+        if minimum is None:
+            return True
+
+        return isinstance(score, (int, float)) and float(score) >= float(minimum)
+
     def evaluate(self, detections: list[dict]) -> list[dict]:
         results = []
 
@@ -105,6 +119,9 @@ class RiskEngine:
             rule = self._find_matching_rule(label)
 
             if rule is None:
+                continue
+
+            if not self._meets_min_detection_score(rule, detection.get("score")):
                 continue
 
             results.append(
@@ -198,6 +215,9 @@ class RiskEngine:
             rule = self._find_furniture_rule(canonical_label) if canonical_label else None
 
             if rule is None:
+                continue
+
+            if not self._meets_min_detection_score(rule, item.get("score")):
                 continue
 
             evidence = self.assess_corner_evidence(
