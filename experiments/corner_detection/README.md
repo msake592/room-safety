@@ -2,6 +2,8 @@
 
 This folder is an isolated experimental workspace for evaluating classical computer vision approaches to 2D corner and edge detection on room images. It is intentionally separate from the Room Safety backend, Grounding DINO, SAM2, FastAPI endpoints, and the JSON risk engine.
 
+> **Status: research snapshot.** The production implementation lives in `app/services/corner_analysis_service.py`. This script is kept as the original, self-contained exploration and is deliberately **not** deduplicated with it: the two have diverged on purpose (for example `max_contour_complexity` is 0.25 here but 1.5 in production, and `_corner_convexity` returns `None` where the service returns `"indeterminate"`), and the experiment tests pin the experiment's behaviour. Do not import one from the other; port fixes by hand if needed.
+
 These experiments are a first step toward understanding whether image-space edges, corners, and polygon vertices can provide useful signals for future furniture sharp-corner analysis.
 
 ## Setup

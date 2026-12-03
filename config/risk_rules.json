@@ -11,8 +11,8 @@
       ],
       "risk_level": "high",
       "risk_score": 90,
-      "reason": "Kesici nesne, 2–6 yaş arasındaki çocuklarda ciddi kesik ve yaralanma riski oluşturur.",
-      "recommendation": "Bıçağı çocuğun erişemeyeceği, kapalı veya kilitli bir dolapta saklayın.",
+      "reason": "A knife can cause serious cuts and injuries in children aged 2–6.",
+      "recommendation": "Store knives in a closed or locked cabinet out of the child's reach.",
       "min_detection_score": 0.45
     },
     {
@@ -23,8 +23,8 @@
       ],
       "risk_level": "high",
       "risk_score": 85,
-      "reason": "Makas, çocuk tarafından kontrolsüz kullanıldığında kesik ve göz yaralanması riski oluşturur.",
-      "recommendation": "Makası yüksek veya kilitli bir saklama alanına kaldırın."
+      "reason": "Scissors used unsupervised by a child can cause cuts and eye injuries.",
+      "recommendation": "Put scissors in a high or locked storage place."
     },
     {
       "id": "electrical_outlet_access",
@@ -33,8 +33,8 @@
       ],
       "risk_level": "high",
       "risk_score": 80,
-      "reason": "Açık veya erişilebilir prizler, 2–6 yaş arasındaki çocuklarda elektrik çarpması riski oluşturur.",
-      "recommendation": "Prizleri çocuk korumalı kapaklarla kapatın ve kabloları çocuğun erişemeyeceği şekilde düzenleyin."
+      "reason": "Open or accessible outlets can cause electric shock in children aged 2–6.",
+      "recommendation": "Cover outlets with child-proof caps and arrange cables so the child cannot reach them."
     },
     {
       "id": "electrical_cable_access",
@@ -43,8 +43,8 @@
       ],
       "risk_level": "medium",
       "risk_score": 60,
-      "reason": "Çocuğun erişebildiği elektrik kabloları çekilebilir, çiğnenebilir veya boğulma ve elektrik çarpması riski oluşturabilir.",
-      "recommendation": "Kabloları kablo kanalı veya düzenleyiciyle toplayın, çocuğun erişemeyeceği şekilde sabitleyin."
+      "reason": "Electrical cables within a child's reach can be pulled or chewed and may cause strangulation or electric shock.",
+      "recommendation": "Bundle cables with a cable channel or organizer and secure them out of the child's reach."
     },
     {
       "id": "medicine_access",
@@ -53,8 +53,8 @@
       ],
       "risk_level": "high",
       "risk_score": 95,
-      "reason": "İlaçlar çocuk tarafından yutulursa zehirlenme veya ciddi sağlık riski oluşturabilir.",
-      "recommendation": "İlaçları çocuk kilitli, yüksek ve kapalı bir dolapta saklayın."
+      "reason": "Medicine swallowed by a child can cause poisoning or serious health problems.",
+      "recommendation": "Store medicine in a high, closed cabinet with a child-proof lock."
     },
     {
       "id": "chemical_product_access",
@@ -63,8 +63,8 @@
       ],
       "risk_level": "high",
       "risk_score": 90,
-      "reason": "Temizlik ürünleri yutulduğunda veya çocukla temas ettiğinde zehirlenme veya tahriş riski oluşturabilir.",
-      "recommendation": "Temizlik ve kimyasal ürünleri orijinal ambalajında, kilitli ve çocukların erişemeyeceği bir yerde saklayın."
+      "reason": "Cleaning products can cause poisoning or irritation if swallowed or if they touch a child's skin.",
+      "recommendation": "Keep cleaning and chemical products in their original packaging, locked away where children cannot reach them."
     },
     {
       "id": "fire_hazard_lighter",
@@ -73,8 +73,8 @@
       ],
       "risk_level": "high",
       "risk_score": 88,
-      "reason": "Çakmak, 2–6 yaş arasındaki çocuklarda yanık ve yangın riski oluşturur.",
-      "recommendation": "Çakmağı çocuğun erişemeyeceği, yüksek ve kilitli bir yerde saklayın."
+      "reason": "A lighter can cause burns and fire in children aged 2–6.",
+      "recommendation": "Keep lighters in a high, locked place out of the child's reach."
     },
     {
       "id": "fire_hazard_matchbox",
@@ -83,8 +83,8 @@
       ],
       "risk_level": "high",
       "risk_score": 85,
-      "reason": "Kibrit, çocuklar tarafından yakıldığında yanık ve yangın riski oluşturur.",
-      "recommendation": "Kibriti çocuğun erişemeyeceği, yüksek ve kilitli bir yerde saklayın."
+      "reason": "Matches lit by a child can cause burns and fire.",
+      "recommendation": "Keep matches in a high, locked place out of the child's reach."
     }
   ],
   "furniture_corner": {
@@ -107,8 +107,8 @@
           "coffee_table"
         ],
         "base_score": 60,
-        "reason": "Alçak sehpa köşeleri, 2–6 yaş arasındaki çocukların baş hizasındadır; düşme veya çarpma anında baş ve yüz yaralanması riski oluşturabilir.",
-        "recommendation": "Sehpa köşelerine çocuk güvenliği köşe koruyucusu takın veya yuvarlak köşeli bir model tercih edin."
+        "reason": "Low coffee table corners are at head height for children aged 2–6 and can cause head and face injuries in a fall or collision.",
+        "recommendation": "Fit child-safety corner guards on the table corners, or choose a model with rounded corners."
       },
       {
         "id": "furniture_corner_table_desk",
@@ -117,8 +117,8 @@
           "desk"
         ],
         "base_score": 48,
-        "reason": "Masa ve çalışma masası köşeleri, koşan veya düşen çocuklarda yüz ve göz çevresinde yaralanma riski oluşturabilir.",
-        "recommendation": "Masa köşelerine köşe koruyucu takın ve çocuğun koşma yolunu bu köşelerden uzak tutun.",
+        "reason": "Table and desk corners can cause injuries around the face and eyes when a child runs or falls.",
+        "recommendation": "Fit corner guards on the table corners and keep the child's running path away from them.",
         "min_detection_score": 0.45
       },
       {
@@ -128,8 +128,8 @@
           "dresser"
         ],
         "base_score": 45,
-        "reason": "Komodin ve şifonyer köşeleri, çocuk oyun alanındaysa çarpma yaralanması riski oluşturabilir.",
-        "recommendation": "Köşe koruyucu kullanın ve mobilyayı devrilmeye karşı duvara sabitleyin."
+        "reason": "Nightstand and dresser corners can cause collision injuries if they are in the child's play area.",
+        "recommendation": "Use corner guards and anchor the furniture to the wall to prevent tipping."
       },
       {
         "id": "furniture_corner_storage_furniture",
@@ -138,8 +138,8 @@
           "shelf"
         ],
         "base_score": 35,
-        "reason": "Dolap ve raf köşeleri genellikle çocuk boyunun üzerindedir; ancak sivri köşeler alt kısımlarda çarpma ve yaralanma riski oluşturabilir.",
-        "recommendation": "Alt kısımdaki sivri köşelere köşe koruyucu takın ve mobilyayı devrilmeye karşı duvara sabitleyin."
+        "reason": "Cabinet and shelf corners are usually above a child's height, but sharp corners on the lower parts can cause collision injuries.",
+        "recommendation": "Fit corner guards on sharp lower corners and anchor the furniture to the wall to prevent tipping."
       }
     ]
   }

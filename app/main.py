@@ -87,7 +87,7 @@ def get_analysis_result_image(request_id: str) -> FileResponse:
         raise ApiError(
             status_code=400,
             code=ErrorCode.INVALID_IMAGE,
-            message="Sonuç görseli bulunamadı.",
+            message="Result image not found.",
         )
 
     result_image_path = get_api_outputs_root() / request_id / "result.jpg"
@@ -98,14 +98,14 @@ def get_analysis_result_image(request_id: str) -> FileResponse:
         raise ApiError(
             status_code=400,
             code=ErrorCode.INVALID_IMAGE,
-            message="Sonuç görseli bulunamadı.",
+            message="Result image not found.",
         ) from error
 
     if not result_image_path.is_file():
         raise ApiError(
             status_code=404,
             code=ErrorCode.INVALID_IMAGE,
-            message="Sonuç görseli bulunamadı.",
+            message="Result image not found.",
         )
 
     return FileResponse(result_image_path, media_type="image/jpeg")
@@ -118,7 +118,7 @@ def save_upload_to_temp_file(upload: UploadFile) -> Path:
         raise ApiError(
             status_code=400,
             code=ErrorCode.UNSUPPORTED_MEDIA_TYPE,
-            message="Yalnızca JPEG ve PNG görseller desteklenmektedir.",
+            message="Only JPEG and PNG images are supported.",
         )
 
     temp_file = tempfile.NamedTemporaryFile(
@@ -144,8 +144,8 @@ def save_upload_to_temp_file(upload: UploadFile) -> Path:
                         status_code=413,
                         code=ErrorCode.FILE_TOO_LARGE,
                         message=(
-                            f"Dosya boyutu {MAX_UPLOAD_SIZE_MB} MB "
-                            "sınırını aşıyor."
+                            f"File size exceeds the {MAX_UPLOAD_SIZE_MB} MB "
+                            "limit."
                         ),
                     )
 
@@ -165,7 +165,7 @@ def verify_image_file(image_path: Path) -> None:
         raise ApiError(
             status_code=400,
             code=ErrorCode.INVALID_IMAGE,
-            message="Görsel içeriği okunamadı.",
+            message="The image could not be read.",
         ) from error
 
 
@@ -224,7 +224,7 @@ def analyze(image: UploadFile = File(...)) -> dict:
         raise ApiError(
             status_code=500,
             code=ErrorCode.ANALYSIS_FAILED,
-            message="Görsel analizi sırasında beklenmeyen bir hata oluştu.",
+            message="An unexpected error occurred during image analysis.",
         ) from error
     finally:
         if temp_image_path is not None:
