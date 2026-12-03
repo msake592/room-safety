@@ -128,7 +128,7 @@ def test_concave_and_obtuse_corners_are_not_counted_as_sharp(engine: RiskEngine)
     assert risk["risk_score"] == 48
 
 
-@pytest.mark.parametrize("category", ["cabinet", "shelf", "unknown_furniture", None])
+@pytest.mark.parametrize("category", ["unknown_furniture", None])
 def test_categories_without_a_rule_produce_no_risk(
     engine: RiskEngine,
     category: str | None,
@@ -144,3 +144,42 @@ def test_furniture_risk_is_independent_from_hazard_rules(engine: RiskEngine) -> 
 
     assert engine.evaluate_furniture([hazard]) == []
     assert all(risk.get("risk_type") != "furniture_corner" for risk in engine.evaluate([hazard]))
+
+
+@pytest.mark.parametrize("category", ["cabinet", "shelf"])
+def test_storage_furniture_only_reports_verified_sharp_corners(
+    engine: RiskEngine,
+    category: str,
+) -> None:
+    unverified = furniture_item(category, corners=[])
+    verified_sharp = furniture_item(category, corners=[corner()])
+    verified_rounded = furniture_item(
+        category, corners=[corner(angle=140.0, roundness=0.4)]
+    )
+
+    assert engine.evaluate_furniture([unverified]) == []
+    assert engine.evaluate_furniture([verified_rounded]) == []
+    [risk] = engine.evaluate_furniture([verified_sharp])
+    assert risk["rule_id"] == "furniture_corner_storage_furniture"
+    assert risk["risk_level"] == "medium"
+    assert risk["risk_score"] == 50
+
+
+def test_furniture_rule_min_detection_score_filters_weak_desk(engine: RiskEngine) -> None:
+    weak = furniture_item("desk", corners=[corner()])
+    weak["score"] = 0.35
+    strong = furniture_item("desk", corners=[corner()])
+    strong["score"] = 0.6
+
+    assert engine.evaluate_furniture([weak]) == []
+    assert len(engine.evaluate_furniture([strong])) == 1
+
+
+def test_hazard_rule_min_detection_score_filters_weak_knife(engine: RiskEngine) -> None:
+    weak = {"label": "knife", "score": 0.35, "box": [0.0, 0.0, 10.0, 10.0]}
+    strong = {"label": "knife", "score": 0.7, "box": [0.0, 0.0, 10.0, 10.0]}
+    scissors = {"label": "scissors", "score": 0.31, "box": [0.0, 0.0, 10.0, 10.0]}
+
+    assert engine.evaluate([weak]) == []
+    assert [r["rule_id"] for r in engine.evaluate([strong])] == ["sharp_object_knife"]
+    assert len(engine.evaluate([scissors])) == 1

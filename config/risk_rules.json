@@ -12,7 +12,8 @@
       "risk_level": "high",
       "risk_score": 90,
       "reason": "Kesici nesne, 2–6 yaş arasındaki çocuklarda ciddi kesik ve yaralanma riski oluşturur.",
-      "recommendation": "Bıçağı çocuğun erişemeyeceği, kapalı veya kilitli bir dolapta saklayın."
+      "recommendation": "Bıçağı çocuğun erişemeyeceği, kapalı veya kilitli bir dolapta saklayın.",
+      "min_detection_score": 0.45
     },
     {
       "id": "sharp_object_scissors",
@@ -87,7 +88,7 @@
     }
   ],
   "furniture_corner": {
-    "_comment": "Mobilya köşe riski = nesne türü önceliği (base_score) + geometri düzenleyicisi. Eşikler ve geometri değerleri az örnekle belirlendi, etiketli sette yeniden kalibre edilmelidir.",
+    "_comment": "Mobilya köşe riski = nesne türü önceliği (base_score) + geometri düzenleyicisi. Eşikler ve geometri değerleri az örnekle belirlendi, etiketli sette yeniden kalibre edilmelidir. min_detection_score (isteğe bağlı) kural başına tespit güveni alt sınırıdır; knife ve masa/çalışma masası değerleri yanlış alarm gözlemlerine göre tahmini seçildi. Dolap/raf kuralı düşük başlangıç puanıyla yalnızca fotoğrafta doğrulanmış sivri köşe varsa risk üretir.",
     "level_thresholds": {
       "high": 70,
       "medium": 45
@@ -117,7 +118,8 @@
         ],
         "base_score": 48,
         "reason": "Masa ve çalışma masası köşeleri, koşan veya düşen çocuklarda yüz ve göz çevresinde yaralanma riski oluşturabilir.",
-        "recommendation": "Masa köşelerine köşe koruyucu takın ve çocuğun koşma yolunu bu köşelerden uzak tutun."
+        "recommendation": "Masa köşelerine köşe koruyucu takın ve çocuğun koşma yolunu bu köşelerden uzak tutun.",
+        "min_detection_score": 0.45
       },
       {
         "id": "furniture_corner_bedroom_furniture",
@@ -128,6 +130,16 @@
         "base_score": 45,
         "reason": "Komodin ve şifonyer köşeleri, çocuk oyun alanındaysa çarpma yaralanması riski oluşturabilir.",
         "recommendation": "Köşe koruyucu kullanın ve mobilyayı devrilmeye karşı duvara sabitleyin."
+      },
+      {
+        "id": "furniture_corner_storage_furniture",
+        "categories": [
+          "cabinet",
+          "shelf"
+        ],
+        "base_score": 35,
+        "reason": "Dolap ve raf köşeleri genellikle çocuk boyunun üzerindedir; ancak sivri köşeler alt kısımlarda çarpma ve yaralanma riski oluşturabilir.",
+        "recommendation": "Alt kısımdaki sivri köşelere köşe koruyucu takın ve mobilyayı devrilmeye karşı duvara sabitleyin."
       }
     ]
   }

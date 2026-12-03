@@ -138,7 +138,7 @@ Errors use the shape `{"error": {"code": "...", "message": "..."}}` with codes `
 
 ### Furniture corner risks
 
-Furniture corners produce risks through `furniture_corner` in `config/risk_rules.json`: a category prior (`base_score` per rule) plus a geometry modifier. Geometry only counts when the mask quality is `acceptable` and at least one `valid_candidate` convex corner exists (`geometry_confidence: high`): sharp-looking corners add `sharp_corner_bonus`, rounded ones apply `rounded_corner_penalty`. Otherwise only the category prior applies. Risks are returned in `risks` with `risk_type: "furniture_corner"` and a `corner_evidence` summary, and are marked on the result image. Cabinets and shelves currently have no rule. The thresholds were set from a handful of masks and need recalibration on a labelled set.
+Furniture corners produce risks through `furniture_corner` in `config/risk_rules.json`: a category prior (`base_score` per rule) plus a geometry modifier. Geometry only counts when the mask quality is `acceptable` and at least one `valid_candidate` convex corner exists (`geometry_confidence: high`): sharp-looking corners add `sharp_corner_bonus`, rounded ones apply `rounded_corner_penalty`. Otherwise only the category prior applies. Risks are returned in `risks` with `risk_type: "furniture_corner"` and a `corner_evidence` summary, and are marked on the result image. Cabinets and shelves have a low-prior rule, so they only produce a risk when a sharp corner is verified in the photo. Rules may set an optional `min_detection_score` (used for knives and tables/desks to cut false alarms; values are estimates until calibrated). The thresholds were set from a handful of masks and need recalibration on a labelled set.
 
 ### Adding a hazard
 
