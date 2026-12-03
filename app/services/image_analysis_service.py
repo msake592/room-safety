@@ -18,15 +18,17 @@ from transformers import (
     Sam2Processor,
 )
 
-from app.config import build_grounding_dino_prompt
+from app.config import FURNITURE_LABELS, build_grounding_dino_prompt
 from app.risk_engine.engine import RiskEngine
-from app.risk_engine.labels import describe_hazard_label
+from app.risk_engine.labels import describe_furniture_label, describe_hazard_label
+from app.services.corner_analysis_service import analyze_mask_corners
 
 
 GROUNDING_MODEL_ID = "IDEA-Research/grounding-dino-tiny"
 SAM2_MODEL_ID = "facebook/sam2.1-hiera-tiny"
 
 DEFAULT_TEXT_PROMPT = build_grounding_dino_prompt()
+DEFAULT_FURNITURE_PROMPT = build_grounding_dino_prompt(FURNITURE_LABELS)
 DEFAULT_BOX_THRESHOLD = 0.20
 DEFAULT_TEXT_THRESHOLD = 0.10
 DEFAULT_MIN_SCORE = 0.30
@@ -159,6 +161,79 @@ def get_grounding_dino(
     return _GROUNDING_PROCESSOR, _GROUNDING_MODEL
 
 
+def split_prompt_phrases(prompt: str) -> list[tuple[str, int, int]]:
+    """Grounding DINO prompt'unu ('a. b c.') (ifade, başlangıç, bitiş) listesine ayırır."""
+    phrases: list[tuple[str, int, int]] = []
+    position = 0
+
+    for part in prompt.split("."):
+        start = position
+        position += len(part) + 1
+        text = part.strip()
+
+        if not text:
+            continue
+
+        offset = part.index(text)
+        phrases.append((text, start + offset, start + offset + len(text)))
+
+    return phrases
+
+
+def build_phrase_token_map(
+    tokenizer,
+    prompt: str,
+    expected_input_ids: torch.Tensor,
+) -> dict[str, list[int]]:
+    """Her prompt ifadesinin token indekslerini döndürür.
+
+    Tokenizasyon modelin gerçek girdisiyle eşleşmezse boş sözlük döner;
+    çağıran taraf eski (birleşik etiket) davranışına düşer.
+    """
+    encoded = tokenizer(prompt, return_offsets_mapping=True)
+
+    if list(encoded["input_ids"]) != expected_input_ids.tolist():
+        return {}
+
+    token_map: dict[str, list[int]] = {}
+
+    for phrase, start, end in split_prompt_phrases(prompt):
+        indices = [
+            index
+            for index, (token_start, token_end) in enumerate(encoded["offset_mapping"])
+            if token_end > token_start and token_start >= start and token_end <= end
+        ]
+
+        if indices and phrase not in token_map:
+            token_map[phrase] = indices
+
+    return token_map
+
+
+def resolve_phrase_labels(
+    token_probabilities: torch.Tensor,
+    phrase_token_map: dict[str, list[int]],
+) -> tuple[list[str], list[float]]:
+    """Her kutu için prompt ifadelerinden en olasısını seçer.
+
+    Grounding DINO eşik üstü tüm token'ları tek etikette birleştirir
+    ('cabinet dresser shelf'). Burada her ifadenin token olasılıklarının
+    ortalaması karşılaştırılır; böylece kutu tek bir ifadeye atanır.
+    Eşitlikte prompt'ta daha önce gelen ifade kazanır.
+    """
+    phrases = list(phrase_token_map)
+    phrase_scores = torch.stack(
+        [token_probabilities[:, phrase_token_map[phrase]].mean(dim=-1) for phrase in phrases],
+        dim=-1,
+    )
+    best_scores, best_indices = phrase_scores.max(dim=-1)
+
+    return (
+        [phrases[index] for index in best_indices.tolist()],
+        [float(score) for score in best_scores.tolist()],
+    )
+
+
 def run_grounding_dino(
     image: Image.Image,
     text_prompt: str,
@@ -184,6 +259,24 @@ def run_grounding_dino(
             text_threshold=text_threshold,
             target_sizes=[(image.height, image.width)],
         )[0]
+
+        # HF sonuçları sorgu indekslerini döndürmez; aynı eşikle maskeyi yeniden
+        # kurarak kutularla hizalı token olasılıklarını alıyoruz.
+        token_probabilities = torch.sigmoid(outputs.logits[0])
+        kept = token_probabilities.max(dim=-1).values > box_threshold
+        phrase_token_map = build_phrase_token_map(
+            processor.tokenizer,
+            text_prompt,
+            inputs["input_ids"][0].detach().cpu(),
+        )
+
+        if phrase_token_map and int(kept.sum()) == len(results["boxes"]):
+            phrase_labels, phrase_scores = resolve_phrase_labels(
+                token_probabilities[kept].detach().cpu(),
+                phrase_token_map,
+            )
+            results["phrase_labels"] = phrase_labels
+            results["phrase_scores"] = phrase_scores
     except Exception as error:
         raise RuntimeError("Grounding DINO inference başarısız oldu.") from error
 
@@ -283,12 +376,19 @@ def extract_detections(
             "Transformers sürümünü kontrol edin."
         )
 
+    # Tek ifadeye çözülmüş etiketler varsa onları kullan; yoksa birleşik etikete düş.
+    resolved_labels = grounding_results.get("phrase_labels")
+    merged_labels = text_labels
+
+    if resolved_labels is not None and len(resolved_labels) == len(boxes):
+        text_labels = resolved_labels
+
     print("\n=== TÜM GROUNDING DINO TESPİTLERİ ===")
     print("Bulunan kutu sayısı:", len(boxes))
     print("Ham tespit sayısı:", len(boxes))
 
-    for index, (box, score, label) in enumerate(
-        zip(boxes, scores, text_labels),
+    for index, (box, score, label, merged_label) in enumerate(
+        zip(boxes, scores, text_labels, merged_labels),
         start=1,
     ):
         box_values = box.detach().cpu().tolist()
@@ -298,7 +398,7 @@ def extract_detections(
         box_height = y_max - y_min
 
         print(
-            f"{index}. Etiket: {label} | "
+            f"{index}. Etiket: {label} (ham: {merged_label}) | "
             f"Skor: {score_value:.4f} | "
             f"Kutu: {[round(value, 2) for value in box_values]} | "
             f"Genişlik: {box_width:.2f} | "
@@ -340,13 +440,9 @@ def extract_detections(
     print("Skor filtresi sonrası tespit sayısı:", len(scored_boxes))
 
     if not scored_boxes:
-        raise RuntimeError(
-            "\nBelirlenen minimum skor üzerinde kutu bulunamadı.\n"
-            "Olası sebepler:\n"
-            "- Minimum skor veya threshold değerleri yüksek olabilir.\n"
-            "- Prompt görseldeki nesne için uygun olmayabilir.\n"
-            "- Grounding DINO nesneyi tespit edememiş olabilir."
-        )
+        # Tehlikeli nesne içermeyen bir oda hata değil, geçerli (boş) bir sonuçtur.
+        print("Minimum skor üzerinde tespit bulunamadı; boş sonuç döndürülüyor.")
+        return [], [], []
 
     selected_boxes, selected_scores, selected_labels = apply_class_aware_nms(
         boxes=scored_boxes,
@@ -432,6 +528,68 @@ def build_risk_detections(
         )
 
     return detections
+
+
+def build_furniture_detections(
+    boxes: list[list[float]],
+    scores: list[float],
+    labels: list[str],
+) -> list[dict]:
+    if not (len(boxes) == len(scores) == len(labels)):
+        raise ValueError("Bounding box, score ve label sayıları birbiriyle uyuşmuyor.")
+
+    furniture = []
+
+    for box, score, label in zip(boxes, scores, labels):
+        normalized_label = describe_furniture_label(str(label))
+
+        if normalized_label is None:
+            continue
+
+        furniture.append(
+            {
+                "label": str(label),
+                "raw_label": normalized_label.raw_label,
+                "canonical_label": normalized_label.canonical_label,
+                "display_label": normalized_label.display_label,
+                "score": float(score),
+                "box": [float(value) for value in box],
+            }
+        )
+
+    return furniture
+
+
+def detect_furniture(
+    image: Image.Image,
+    *,
+    prompt: str,
+    box_threshold: float,
+    text_threshold: float,
+    min_score: float,
+    nms_iou_threshold: float,
+    processor: AutoProcessor,
+    model: AutoModelForZeroShotObjectDetection,
+    device: torch.device,
+) -> list[dict]:
+    """Köşe analizi için mobilyaları ayrı bir Grounding DINO geçişiyle bulur."""
+    results = run_grounding_dino(
+        image=image,
+        text_prompt=prompt,
+        box_threshold=box_threshold,
+        text_threshold=text_threshold,
+        processor=processor,
+        model=model,
+        device=device,
+    )
+    boxes, scores, labels = extract_detections(
+        grounding_results=results,
+        minimum_score=min_score,
+        nms_iou_threshold=nms_iou_threshold,
+        image_size=image.size,
+    )
+
+    return build_furniture_detections(boxes=boxes, scores=scores, labels=labels)
 
 
 def get_risk_engine() -> RiskEngine:
@@ -541,6 +699,30 @@ def run_sam2(
     return masks, iou_scores, inference_duration
 
 
+def draw_furniture_risk_overlays(
+    image: Image.Image,
+    furniture_risks: list[dict] | None,
+) -> None:
+    """Riskli mobilyanın kutusunu ve keskin görünen köşe adaylarını çizer."""
+    if not furniture_risks:
+        return
+
+    draw = ImageDraw.Draw(image)
+
+    for risk in furniture_risks:
+        x_min, y_min, x_max, y_max = risk["box"]
+        draw.rectangle((x_min, y_min, x_max, y_max), outline="orange", width=3)
+        draw.text(
+            (x_min, max(0, y_min - 18)),
+            f"{risk.get('display_label') or risk['label']} corners | risk {risk['risk_score']}",
+            fill="orange",
+        )
+
+        for corner in risk.get("corner_evidence", {}).get("sharp_corners", []):
+            x, y = corner["x"], corner["y"]
+            draw.ellipse((x - 6, y - 6, x + 6, y + 6), outline="red", fill="orange", width=2)
+
+
 def create_segmentation_result(
     image: Image.Image,
     masks: torch.Tensor,
@@ -548,6 +730,7 @@ def create_segmentation_result(
     scores: list[float],
     labels: list[str],
     output_path: Path,
+    furniture_risks: list[dict] | None = None,
 ) -> Image.Image:
     image_array = np.asarray(image).copy()
     overlay = image_array.copy()
@@ -590,12 +773,41 @@ def create_segmentation_result(
             fill="red",
         )
 
+    draw_furniture_risk_overlays(result_image, furniture_risks)
+
     print("result.jpg kaydediliyor...")
     result_image.save(output_path, format="JPEG", quality=95)
     print(f"result.jpg kaydedildi: {output_path.resolve()}")
     print("Maskeleme sonucu kaydedildi:", output_path)
 
     return result_image
+
+
+def attach_corner_analysis(furniture: list[dict], masks: torch.Tensor) -> None:
+    """Her mobilya maskesi için köşe adaylarını ve maske kalitesini ekler."""
+    for item, mask_tensor in zip(furniture, masks):
+        if mask_tensor.ndim == 3:
+            mask_tensor = mask_tensor[0]
+
+        analysis = analyze_mask_corners(
+            mask_tensor.numpy().astype(bool),
+            bounding_box=item["box"],
+        )
+        item["mask_quality"] = analysis["mask_quality"]
+        item["corners"] = analysis["corners"]
+
+
+def save_unmodified_result(
+    image: Image.Image,
+    output_path: Path,
+    furniture_risks: list[dict] | None = None,
+) -> None:
+    """Maskelenecek riskli nesne yoksa görseli kaydeder (varsa mobilya işaretleriyle)."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    result_image = image.copy()
+    draw_furniture_risk_overlays(result_image, furniture_risks)
+    result_image.save(output_path, format="JPEG", quality=95)
+    print("Maskelenecek riskli nesne yok, görsel kaydedildi:", output_path)
 
 
 def analyze_image(
@@ -609,7 +821,16 @@ def analyze_image(
     output_directory: str | Path | None = None,
     result_image_path: str | Path | None = None,
     print_debug: bool = True,
+    detect_furniture_items: bool = True,
+    furniture_prompt: str = DEFAULT_FURNITURE_PROMPT,
+    furniture_masks_out: list[np.ndarray] | None = None,
 ) -> dict:
+    """Görseli analiz eder.
+
+    `furniture_masks_out` verilirse, mobilya SAM2 maskeleri (öğe başına bool
+    dizisi, `furniture` sırasıyla) bu listeye eklenir. Değerlendirme araçları
+    eşik taraması için kullanır; API bu parametreyi vermez.
+    """
     total_start = time.perf_counter()
     repo_root = get_repo_root()
 
@@ -668,13 +889,6 @@ def analyze_image(
     print_risk_summary(detections=detections, risk_results=risk_results)
 
     risk_output_path = output_path / "risk_analysis.json"
-    save_risk_analysis(
-        image_path=resolved_image_path,
-        risk_engine=risk_engine,
-        detections=detections,
-        risk_results=risk_results,
-        output_path=risk_output_path,
-    )
 
     boxed_output_path = output_path / "grounding_dino_local_result.jpg"
     draw_detection_boxes(
@@ -685,31 +899,95 @@ def analyze_image(
         output_path=boxed_output_path,
     )
 
-    sam_processor, sam_model = get_sam2(device)
-    masks, _, _ = run_sam2(
-        image=image,
-        boxes=boxes,
-        processor=sam_processor,
-        model=sam_model,
-        device=device,
-    )
+    # Yalnızca bir risk kuralıyla eşleşen nesneler maskelenir ve işaretlenir;
+    # kuralı olmayan tespitler görselde risk gibi görünmemeli.
+    risk_boxes = [list(risk["box"]) for risk in risk_results]
+    risk_scores = [float(risk["score"]) for risk in risk_results]
+    risk_labels = [str(risk["label"]) for risk in risk_results]
 
-    if masks.shape[0] != len(detections):
-        raise ValueError("SAM2 maske sayısı ile detection sayısı birbiriyle uyuşmuyor.")
+    # Mobilyalar risk üretmez; köşe adayları için ayrı bir listede döner.
+    furniture: list[dict] = []
 
-    create_segmentation_result(
-        image=image,
-        masks=masks,
-        boxes=boxes,
-        scores=scores,
-        labels=labels,
-        output_path=segmented_output_path,
+    if detect_furniture_items:
+        furniture = detect_furniture(
+            image,
+            prompt=furniture_prompt,
+            box_threshold=box_threshold,
+            text_threshold=text_threshold,
+            min_score=min_score,
+            nms_iou_threshold=nms_iou_threshold,
+            processor=grounding_processor,
+            model=grounding_model,
+            device=device,
+        )
+
+    furniture_boxes = [list(item["box"]) for item in furniture]
+    all_boxes = risk_boxes + furniture_boxes
+
+    # Riskli nesneler ve mobilyalar tek SAM2 çağrısında maskelenir; görüntü
+    # kodlaması yalnızca bir kez yapılır.
+    if all_boxes:
+        sam_processor, sam_model = get_sam2(device)
+        masks, _, _ = run_sam2(
+            image=image,
+            boxes=all_boxes,
+            processor=sam_processor,
+            model=sam_model,
+            device=device,
+        )
+
+        if masks.shape[0] != len(all_boxes):
+            raise ValueError("SAM2 maske sayısı ile kutu sayısı birbiriyle uyuşmuyor.")
+
+        risk_masks = masks[: len(risk_boxes)]
+        furniture_masks = masks[len(risk_boxes) :]
+    else:
+        risk_masks = furniture_masks = None
+
+    furniture_risks: list[dict] = []
+
+    if furniture:
+        attach_corner_analysis(furniture, furniture_masks)
+
+        if furniture_masks_out is not None:
+            for mask_tensor in furniture_masks:
+                mask_tensor = mask_tensor[0] if mask_tensor.ndim == 3 else mask_tensor
+                furniture_masks_out.append(mask_tensor.numpy().astype(bool))
+
+        furniture_risks = risk_engine.evaluate_furniture(furniture)
+
+    # Mobilya köşe riskleri de aynı `risks` listesinde döner; nesne türü
+    # önceliği ve köşe kanıtı `risk_type`/`corner_evidence` alanlarında görünür.
+    all_risks = risk_results + furniture_risks
+
+    if risk_boxes:
+        create_segmentation_result(
+            image=image,
+            masks=risk_masks,
+            boxes=risk_boxes,
+            scores=risk_scores,
+            labels=risk_labels,
+            output_path=segmented_output_path,
+            furniture_risks=furniture_risks,
+        )
+    else:
+        save_unmodified_result(image, segmented_output_path, furniture_risks)
+
+    save_risk_analysis(
+        image_path=resolved_image_path,
+        risk_engine=risk_engine,
+        detections=detections,
+        risk_results=all_risks,
+        output_path=risk_output_path,
     )
 
     total_duration = time.perf_counter() - total_start
 
     print("\n=== TEST TAMAMLANDI ===")
+    print("Mobilya sayısı:", len(furniture))
     print("Toplam seçilen nesne sayısı:", len(boxes))
+    print("İşaretlenen riskli nesne sayısı:", len(risk_boxes))
+    print("Mobilya köşe riski sayısı:", len(furniture_risks))
     print("Risk analizi:", risk_output_path)
     print("Kutu sonucu:", boxed_output_path)
     print("Maskeleme sonucu:", segmented_output_path)
@@ -720,8 +998,10 @@ def analyze_image(
         "image_path": str(resolved_image_path),
         "detection_count": len(detections),
         "detections": detections,
-        "risk_count": len(risk_results),
-        "risks": risk_results,
+        "risk_count": len(all_risks),
+        "risks": all_risks,
+        "furniture_count": len(furniture),
+        "furniture": furniture,
         "result_image_path": str(segmented_output_path),
         "risk_analysis_path": str(risk_output_path),
         "boxed_image_path": str(boxed_output_path),

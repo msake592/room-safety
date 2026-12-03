@@ -49,6 +49,27 @@ _HAZARD_CATEGORIES: tuple[HazardCategory, ...] = (
         ),
     ),
     HazardCategory(
+        canonical_label="electrical_cable",
+        display_label="Electrical cable",
+        phrases=(
+            "electrical cable",
+            "power cable",
+        ),
+    ),
+    HazardCategory(
+        canonical_label="lighter",
+        display_label="Lighter",
+        phrases=("lighter",),
+    ),
+    HazardCategory(
+        canonical_label="matchbox",
+        display_label="Matchbox",
+        phrases=(
+            "matchbox",
+            "match box",
+        ),
+    ),
+    HazardCategory(
         canonical_label="medicine_bottle",
         display_label="Medicine bottle",
         phrases=(
@@ -71,6 +92,28 @@ _HAZARD_CATEGORIES: tuple[HazardCategory, ...] = (
             "chemical",
         ),
     ),
+)
+
+
+@dataclass(frozen=True)
+class NormalizedFurnitureLabel:
+    raw_label: str
+    canonical_label: str
+    display_label: str
+
+
+UNKNOWN_FURNITURE = "unknown_furniture"
+
+# (canonical_label, display_label, phrases). "table" ifadesi "coffee table"
+# içinde de geçtiği için eşleştirme tam ifade eşitliğiyle yapılır.
+_FURNITURE_CATEGORIES: tuple[HazardCategory, ...] = (
+    HazardCategory("table", "Table", ("table",)),
+    HazardCategory("coffee_table", "Coffee table", ("coffee table",)),
+    HazardCategory("desk", "Desk", ("desk",)),
+    HazardCategory("cabinet", "Cabinet", ("cabinet",)),
+    HazardCategory("nightstand", "Nightstand", ("nightstand",)),
+    HazardCategory("dresser", "Dresser", ("dresser",)),
+    HazardCategory("shelf", "Shelf", ("shelf",)),
 )
 
 
@@ -118,6 +161,11 @@ def _select_best_category(label: str) -> HazardCategory | None:
     ):
         return category_by_label["detergent_bottle"][0]
 
+    # Prizler kablolardan daha belirleyicidir; "outlet ... cable" birleşik
+    # etiketlerinde prizin kazanması açıkça tanımlanır.
+    if "electrical_outlet" in category_by_label:
+        return category_by_label["electrical_outlet"][0]
+
     return sorted(
         matches,
         key=lambda item: (
@@ -160,3 +208,52 @@ def normalize_hazard_label(raw_label: str) -> str | None:
         return None
 
     return normalized_label.canonical_label
+
+
+def describe_furniture_label(raw_label: str) -> NormalizedFurnitureLabel | None:
+    """Mobilya etiketini kanonik kategoriye çevirir.
+
+    Tek ifadelik etiketler doğrudan eşleşir. Birleşik etiketlerde (eski
+    davranışa geri düşüldüğünde) yalnızca tek bir kategori eşleşirse o seçilir;
+    birden fazla kategori eşleşirse `unknown_furniture` döner ve ilk ifade
+    rastgele seçilmez.
+    """
+    if not isinstance(raw_label, str):
+        return None
+
+    cleaned_label = clean_label(raw_label)
+
+    if not cleaned_label:
+        return None
+
+    for category in _FURNITURE_CATEGORIES:
+        if cleaned_label in category.phrases:
+            return NormalizedFurnitureLabel(
+                raw_label=str(raw_label),
+                canonical_label=category.canonical_label,
+                display_label=category.display_label,
+            )
+
+    words = set(cleaned_label.split())
+    matched = [
+        category
+        for category in _FURNITURE_CATEGORIES
+        if all(word in words for phrase in category.phrases for word in phrase.split())
+    ]
+    # "coffee table" birleşik etiketinde "table" kategorisi de eşleşir; daha
+    # belirleyici (çok sözcüklü) kategori varsa genel olanı çıkar.
+    specific = [category for category in matched if len(category.phrases[0].split()) > 1]
+    candidates = specific or matched
+
+    if len(candidates) == 1:
+        return NormalizedFurnitureLabel(
+            raw_label=str(raw_label),
+            canonical_label=candidates[0].canonical_label,
+            display_label=candidates[0].display_label,
+        )
+
+    return NormalizedFurnitureLabel(
+        raw_label=str(raw_label),
+        canonical_label=UNKNOWN_FURNITURE,
+        display_label="Unknown furniture",
+    )

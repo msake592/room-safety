@@ -35,10 +35,36 @@ class DetectionResponse(BaseModel):
     box: list[float]
 
 
+class CornerResponse(BaseModel):
+    """Görüntü uzayında köşe adayı; fiziksel keskinlik veya tehlike iddiası taşımaz."""
+
+    x: int
+    y: int
+    angle_degrees: float | None = None
+    convexity: str
+    roundness_estimate: float | None = None
+    geometry_status: str
+    status: str
+    reasons: list[str] = []
+
+
+class MaskQualityResponse(BaseModel):
+    status: str
+    reasons: list[str] = []
+    metrics: dict[str, Any] = {}
+
+
+class FurnitureResponse(DetectionResponse):
+    mask_quality: MaskQualityResponse | None = None
+    corners: list[CornerResponse] = []
+
+
 class RiskResponse(DetectionResponse):
     model_config = ConfigDict(extra="allow")
 
     rule_id: str | None = None
+    risk_type: str | None = None
+    corner_evidence: dict[str, Any] | None = None
     risk_level: str | None = None
     risk_score: int | float | None = None
     reason: str | None = None
@@ -55,6 +81,8 @@ class AnalysisResponse(BaseModel):
     detections: list[DetectionResponse]
     risk_count: int | None = None
     risks: list[RiskResponse]
+    furniture_count: int = 0
+    furniture: list[FurnitureResponse] = []
     result_image_path: str
     result_image_url: str | None = None
     risk_analysis_path: str | None = None

@@ -16,7 +16,19 @@ DANGEROUS_OBJECT_LABELS: tuple[str, ...] = (
     "power cable",
     "lighter",
     "matchbox",
-    "glass bottle",
+)
+
+
+# Köşe analizi için aranan mobilyalar. Tehlikeli nesne prompt'undan ayrı bir
+# Grounding DINO geçişinde kullanılır; böylece iki liste birbirini seyreltmez.
+FURNITURE_LABELS: tuple[str, ...] = (
+    "table",
+    "coffee table",
+    "desk",
+    "cabinet",
+    "nightstand",
+    "dresser",
+    "shelf",
 )
 
 

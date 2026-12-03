@@ -39,11 +39,22 @@ models/
 # Generated outputs
 outputs/*
 !outputs/.gitkeep
+experiments/corner_detection/results/*
+!experiments/corner_detection/results/.gitkeep
 
 # Test images
 test-images/*
 !test-images/.gitkeep
+experiments/corner_detection/images/*
+!experiments/corner_detection/images/.gitkeep
 
 # Logs
 *.log
 logs/
+
+# Evaluation: images may show private rooms; cache/previews/reports are regenerable
+evaluation/images/*
+!evaluation/images/.gitkeep
+evaluation/cache/
+evaluation/previews/
+evaluation/report.json

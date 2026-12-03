@@ -36,6 +36,16 @@
       "recommendation": "Prizleri çocuk korumalı kapaklarla kapatın ve kabloları çocuğun erişemeyeceği şekilde düzenleyin."
     },
     {
+      "id": "electrical_cable_access",
+      "labels": [
+        "electrical_cable"
+      ],
+      "risk_level": "medium",
+      "risk_score": 60,
+      "reason": "Çocuğun erişebildiği elektrik kabloları çekilebilir, çiğnenebilir veya boğulma ve elektrik çarpması riski oluşturabilir.",
+      "recommendation": "Kabloları kablo kanalı veya düzenleyiciyle toplayın, çocuğun erişemeyeceği şekilde sabitleyin."
+    },
+    {
       "id": "medicine_access",
       "labels": [
         "medicine_bottle"
@@ -56,13 +66,69 @@
       "recommendation": "Temizlik ve kimyasal ürünleri orijinal ambalajında, kilitli ve çocukların erişemeyeceği bir yerde saklayın."
     },
     {
-      "id": "unstable_chair",
+      "id": "fire_hazard_lighter",
       "labels": [
-        "chair",
-        "stool"
+        "lighter"
       ],
-      "risk_level": "medium",
-      "risk_score": 55,
-      "reason": "Çocuk sandalyeye tırmanabilir veya sandalyeyi devirerek düşme riski yaşayabilir.",
-      "recommendation": "Sandalyenin dengeli olduğundan emin olun ve tehlikeli alanlara eriş"
-    }]}
+      "risk_level": "high",
+      "risk_score": 88,
+      "reason": "Çakmak, 2–6 yaş arasındaki çocuklarda yanık ve yangın riski oluşturur.",
+      "recommendation": "Çakmağı çocuğun erişemeyeceği, yüksek ve kilitli bir yerde saklayın."
+    },
+    {
+      "id": "fire_hazard_matchbox",
+      "labels": [
+        "matchbox"
+      ],
+      "risk_level": "high",
+      "risk_score": 85,
+      "reason": "Kibrit, çocuklar tarafından yakıldığında yanık ve yangın riski oluşturur.",
+      "recommendation": "Kibriti çocuğun erişemeyeceği, yüksek ve kilitli bir yerde saklayın."
+    }
+  ],
+  "furniture_corner": {
+    "_comment": "Mobilya köşe riski = nesne türü önceliği (base_score) + geometri düzenleyicisi. Eşikler ve geometri değerleri az örnekle belirlendi, etiketli sette yeniden kalibre edilmelidir.",
+    "level_thresholds": {
+      "high": 70,
+      "medium": 45
+    },
+    "min_emit_score": 40,
+    "geometry": {
+      "sharp_max_angle_degrees": 110,
+      "rounded_min_roundness": 0.15,
+      "sharp_corner_bonus": 15,
+      "rounded_corner_penalty": -20
+    },
+    "rules": [
+      {
+        "id": "furniture_corner_coffee_table",
+        "categories": [
+          "coffee_table"
+        ],
+        "base_score": 60,
+        "reason": "Alçak sehpa köşeleri, 2–6 yaş arasındaki çocukların baş hizasındadır; düşme veya çarpma anında baş ve yüz yaralanması riski oluşturabilir.",
+        "recommendation": "Sehpa köşelerine çocuk güvenliği köşe koruyucusu takın veya yuvarlak köşeli bir model tercih edin."
+      },
+      {
+        "id": "furniture_corner_table_desk",
+        "categories": [
+          "table",
+          "desk"
+        ],
+        "base_score": 48,
+        "reason": "Masa ve çalışma masası köşeleri, koşan veya düşen çocuklarda yüz ve göz çevresinde yaralanma riski oluşturabilir.",
+        "recommendation": "Masa köşelerine köşe koruyucu takın ve çocuğun koşma yolunu bu köşelerden uzak tutun."
+      },
+      {
+        "id": "furniture_corner_bedroom_furniture",
+        "categories": [
+          "nightstand",
+          "dresser"
+        ],
+        "base_score": 45,
+        "reason": "Komodin ve şifonyer köşeleri, çocuk oyun alanındaysa çarpma yaralanması riski oluşturabilir.",
+        "recommendation": "Köşe koruyucu kullanın ve mobilyayı devrilmeye karşı duvara sabitleyin."
+      }
+    ]
+  }
+}
