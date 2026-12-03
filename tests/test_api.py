@@ -174,7 +174,7 @@ def test_analyze_rejects_unsupported_content_type(
     assert response.json() == {
         "error": {
             "code": "UNSUPPORTED_MEDIA_TYPE",
-            "message": "Yalnızca JPEG ve PNG görseller desteklenmektedir.",
+            "message": "Only JPEG and PNG images are supported.",
         }
     }
     assert mocked_analysis_service.calls == []
@@ -193,7 +193,7 @@ def test_analyze_rejects_corrupt_image(
     assert response.json() == {
         "error": {
             "code": "INVALID_IMAGE",
-            "message": "Görsel içeriği okunamadı.",
+            "message": "The image could not be read.",
         }
     }
     assert mocked_analysis_service.calls == []
@@ -215,7 +215,7 @@ def test_analyze_rejects_upload_over_size_limit(
     assert response.json() == {
         "error": {
             "code": "FILE_TOO_LARGE",
-            "message": "Dosya boyutu 10 MB sınırını aşıyor.",
+            "message": "File size exceeds the 10 MB limit.",
         }
     }
     assert mocked_analysis_service.calls == []
@@ -247,7 +247,7 @@ def test_analyze_hides_unexpected_service_errors(
     assert response.json() == {
         "error": {
             "code": "ANALYSIS_FAILED",
-            "message": "Görsel analizi sırasında beklenmeyen bir hata oluştu.",
+            "message": "An unexpected error occurred during image analysis.",
         }
     }
     assert "secret model failure" not in response.text

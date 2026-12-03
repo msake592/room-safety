@@ -250,7 +250,7 @@ docker run -p 8000:8000 room-safety
 
 - [x] Build a frontend application
 - [x] Deploy the API to the cloud
-- [ ] Add dangerous corner detection (experimental work in `experiments/corner_detection/`)
+- [x] Add dangerous corner detection (furniture corner risks; research snapshot in `experiments/corner_detection/`)
 - [ ] Expand the rule set for more household hazards
 - [ ] Support additional target groups
 
